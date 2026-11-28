@@ -90,3 +90,8 @@ def prompt_int(prompt: str, minimum: int = 1) -> Optional[int]:
             print(f"Az értéknek legalább {minimum}-nak kell lennie.")
             continue
         return value
+
+
+def prompt_text(prompt: str) -> Optional[str]:
+    raw = input(f"{prompt} (üresen hagyva: mégse): ").strip()
+    return raw or None

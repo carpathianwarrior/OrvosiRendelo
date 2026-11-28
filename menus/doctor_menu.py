@@ -2,9 +2,9 @@ from datetime import datetime
 
 from config import APPOINTMENT_MINUTES, DATETIME_FORMAT
 from menus.account_menu import EditAccountMenu
-from menus.base_menu import Menu, choose_from_list, confirm, prompt_datetime, prompt_int
+from menus.base_menu import Menu, choose_from_list, confirm, prompt_datetime, prompt_int, prompt_text
 from services import doctor_service
-from services.doctor_service import ConsultationError
+from services.doctor_service import CareRecordError, ConsultationError, PatientLookupError
 from utils import session
 
 
@@ -23,6 +23,8 @@ class DoctorMenu(Menu):
                 ("Beteglista rendelési időhöz", self._show_patient_list),
                 ("Saját adatok módosítása", lambda: EditAccountMenu().run()),
                 ("Rendelési idő meghirdetése", self._announce_consultation_hour),
+                ("Betegellátás rögzítése", self._record_patient_care),
+                ("Beteg korábbi ellátásai", self._show_patient_history),
             ],
             exit_label="Kijelentkezés",
         )
@@ -187,3 +189,82 @@ class DoctorMenu(Menu):
             return
         print(f"\nA rendelési idő meghirdetve: {_fmt_range(created['kezdete'], created['vege'])}, "
               f"{created['szoba']}. szoba ({created['reszleg']}), max. {created['maxPaciens']} páciens.")
+
+    @staticmethod
+    def _record_patient_care() -> None:
+        user_id = session.current_user_id
+        appointments = doctor_service.get_recordable_appointments(user_id)
+        if not appointments:
+            print("\nNincs olyan mai vagy korábbi időpontod, amelyhez még nem rögzítettél betegellátást.")
+            return
+
+        labels = [f"{_fmt_range(a['kezdete'], a['vege'])} | {a['beteg_nev']} (TAJ: {a['beteg_taj']}) | "
+                  f"{a['szoba']}. szoba ({a['reszleg']})" for a in appointments]
+        index = choose_from_list("Időpont kiválasztása (mai és korábbi, még nem rögzített)", labels)
+        if index is None:
+            return
+        appointment = appointments[index]
+
+        print(f"\nBetegellátás rögzítése: {appointment['beteg_nev']}, "
+              f"{_fmt_range(appointment['kezdete'], appointment['vege'])}")
+        panasz = prompt_text("A beteg panasza")
+        if panasz is None:
+            return
+        diagnozis = prompt_text("Diagnózis")
+        if diagnozis is None:
+            return
+        eredmeny = prompt_text("Az ellátás eredménye")
+        if eredmeny is None:
+            return
+
+        print("\nRögzítendő betegellátás:")
+        print(f"  Beteg:      {appointment['beteg_nev']} (TAJ: {appointment['beteg_taj']})")
+        print(f"  Időpont:    {_fmt_range(appointment['kezdete'], appointment['vege'])}")
+        print(f"  Panasz:     {panasz}")
+        print(f"  Diagnózis:  {diagnozis}")
+        print(f"  Eredmény:   {eredmeny}")
+        if not confirm("Rögzíted a betegellátást?"):
+            print("A rögzítés megszakítva.")
+            return
+
+        try:
+            recorded = doctor_service.record_care(
+                user_id, appointment["idopontId"], panasz, diagnozis, eredmeny
+            )
+        except CareRecordError as error:
+            print(f"\nA rögzítés nem sikerült: {error}")
+            return
+        print(f"\nA betegellátás rögzítve ({recorded['betegellatasId']}): "
+              f"{recorded['beteg_nev']}, {_fmt_range(recorded['kezdete'], recorded['vege'])}.")
+
+    @staticmethod
+    def _show_patient_history() -> None:
+        taj = prompt_text("A beteg TAJ száma")
+        if taj is None:
+            return
+        try:
+            history = doctor_service.get_patient_history(session.current_user_id, taj)
+        except PatientLookupError as error:
+            print(f"\n{error}")
+            return
+
+        cares = history["ellatasok"]
+        print(f"\n--- {history['nev']} (TAJ: {history['TAJ']}) ---")
+        if not cares:
+            print("Ehhez a beteghez még nem tartozik rögzített ellátás.")
+            return
+
+        labels = [f"{c['kezdete'].strftime(DATETIME_FORMAT)} | {c['orvos_nev']} | "
+                  f"diagnózis: {c['diagnozis']}" for c in cares]
+        while True:
+            index = choose_from_list(f"Korábbi ellátások ({len(cares)} db)", labels, cancel_label="Vissza")
+            if index is None:
+                return
+            c = cares[index]
+            print(f"\n--- Ellátás részletei ({c['betegellatasId']}) ---")
+            print(f"Időpont:    {_fmt_range(c['kezdete'], c['vege'])}")
+            print(f"Orvos:      {c['orvos_nev']} ({c['szakterulet'] or '-'})")
+            print(f"Helyszín:   {c['szoba']}. szoba ({c['reszleg']})")
+            print(f"Panasz:     {c['panasz']}")
+            print(f"Diagnózis:  {c['diagnozis']}")
+            print(f"Eredmény:   {c['eredmeny']}")

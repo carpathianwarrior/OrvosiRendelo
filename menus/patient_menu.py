@@ -22,6 +22,7 @@ class PatientMenu(Menu):
                 ("Időpontjaim", self._show_appointments),
                 ("Időpontfoglalás", self._book_appointment),
                 ("Időpont lemondása", self._cancel_appointment),
+                ("Korábbi betegellátásaim", self._show_care_history),
             ],
             exit_label="Kijelentkezés",
         )
@@ -132,3 +133,25 @@ class PatientMenu(Menu):
             print(f"\nA lemondás nem sikerült: {error}")
             return
         print("\nAz időpont lemondva, a hely újra szabad.")
+
+    @staticmethod
+    def _show_care_history() -> None:
+        cares = patient_service.get_care_history(session.current_user_id)
+        if not cares:
+            print("\nMég nincs rögzített betegellátásod.")
+            return
+
+        labels = [f"{c['kezdete'].strftime(DATETIME_FORMAT)} | {c['orvos_nev']} | "
+                  f"diagnózis: {c['diagnozis']}" for c in cares]
+        while True:
+            index = choose_from_list(f"Korábbi betegellátásaim ({len(cares)} db)", labels, cancel_label="Vissza")
+            if index is None:
+                return
+            c = cares[index]
+            print(f"\n--- Betegellátás részletei ({c['betegellatasId']}) ---")
+            print(f"Időpont:    {_fmt_range(c['kezdete'], c['vege'])}")
+            print(f"Orvos:      {c['orvos_nev']} ({c['szakterulet'] or '-'})")
+            print(f"Helyszín:   {c['szoba']}. szoba ({c['reszleg']})")
+            print(f"Panasz:     {c['panasz']}")
+            print(f"Diagnózis:  {c['diagnozis']}")
+            print(f"Eredmény:   {c['eredmeny']}")

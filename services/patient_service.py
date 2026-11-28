@@ -1,4 +1,3 @@
-
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -203,3 +202,30 @@ def cancel_appointment(user_id: int, idopont_id: int, now: Optional[datetime] = 
             raise BookingError("Ehhez az időponthoz már tartozik betegellátás.")
         db.delete(idopont)
         db.commit()
+
+
+def get_care_history(user_id: int) -> List[dict]:
+    """A beteg saját, rögzített betegellátásai (legújabb elöl)."""
+    with SessionLocal() as db:
+        patient = _get_patient(db, user_id)
+        if patient is None:
+            return []
+        rows = []
+        for i in patient.idopontok:
+            care = i.betegellatas
+            if care is None:
+                continue
+            r = i.rendelesido
+            rows.append({
+                "betegellatasId": care.betegellatasId,
+                "kezdete": i.kezdete,
+                "vege": i.vege,
+                "orvos_nev": r.orvos.user.nev,
+                "szakterulet": r.orvos.szakterulet,
+                "szoba": r.szoba.szobaszam,
+                "reszleg": r.szoba.reszleg.megnevezes,
+                "panasz": care.panasz,
+                "diagnozis": care.diagnozis,
+                "eredmeny": care.eredmeny,
+            })
+        return sorted(rows, key=lambda row: row["kezdete"], reverse=True)
