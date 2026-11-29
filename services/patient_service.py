@@ -205,7 +205,6 @@ def cancel_appointment(user_id: int, idopont_id: int, now: Optional[datetime] = 
 
 
 def get_care_history(user_id: int) -> List[dict]:
-    """A beteg saját, rögzített betegellátásai (legújabb elöl)."""
     with SessionLocal() as db:
         patient = _get_patient(db, user_id)
         if patient is None:

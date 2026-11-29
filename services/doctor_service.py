@@ -245,7 +245,6 @@ def _clean_care_text(label: str, value: Optional[str]) -> str:
 
 
 def _next_care_id(existing_ids: Iterable[str], year: int) -> str:
-    """A következő 'BE-ÉÉÉÉ-NNNN' azonosító az adott évben már kiadottak alapján."""
     prefix = f"{CARE_ID_PREFIX}-{year}-"
     highest = 0
     for care_id in existing_ids:
@@ -256,7 +255,6 @@ def _next_care_id(existing_ids: Iterable[str], year: int) -> str:
 
 
 def get_recordable_appointments(user_id: int, now: Optional[datetime] = None) -> List[dict]:
-    """Az orvos mai és múltbeli időpontjai, amelyekhez még nincs betegellátás (legújabb elöl)."""
     now = now or datetime.now()
     limit = _start_of_tomorrow(now)
     with SessionLocal() as db:
@@ -282,7 +280,6 @@ def get_recordable_appointments(user_id: int, now: Optional[datetime] = None) ->
 
 def record_care(user_id: int, idopont_id: int, panasz: str, diagnozis: str, eredmeny: str,
                 now: Optional[datetime] = None) -> dict:
-    """Betegellátás rögzítése az orvos egy mai vagy múltbeli időpontjához."""
     now = now or datetime.now()
     panasz = _clean_care_text("A panasz", panasz)
     diagnozis = _clean_care_text("A diagnózis", diagnozis)
@@ -316,7 +313,6 @@ def record_care(user_id: int, idopont_id: int, panasz: str, diagnozis: str, ered
                 db.commit()
             except IntegrityError:
                 db.rollback()
-                # Vagy közben más rögzítette ugyanehhez az időponthoz, vagy az azonosító ütközött.
                 already = db.scalar(
                     select(Betegellatas.betegellatasId).where(Betegellatas.idopontId == idopont_id)
                 )
@@ -337,7 +333,6 @@ def record_care(user_id: int, idopont_id: int, panasz: str, diagnozis: str, ered
 
 
 def get_patient_history(user_id: int, taj: str) -> dict:
-    """A TAJ szám alapján megkeresett beteg korábbi ellátásai (legújabb elöl)."""
     taj = normalize_taj(taj or "")
     with SessionLocal() as db:
         if _get_doctor(db, user_id) is None:
